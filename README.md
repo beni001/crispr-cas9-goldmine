@@ -2,9 +2,9 @@
 
 CRISPR-Cas9 Goldmine is a reproducible data pipeline that processes raw CRISPR gene-editing datasets into machine learning-ready formats. It merges, cleans, and engineers biologically meaningful features from dbGuide and CRISPRoffT datasets, producing a high-quality output CSV for modeling sgRNA-target editing efficiency. Built for bioinformaticians, researchers, and ML engineers working on gene editing, safety optimization, or CRISPR tool development.
 
-![Colab Badge](https://colab.research.google.com/assets/colab-badge.svg)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beni001/crispr-cas9-goldmine/blob/main/CRISPR_Cas9_Goldmine.ipynb)
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](
+https://colab.research.google.com/github/beni001/crispr-cas9-goldmine/blob/main/CRISPR_Cas9_Goldmine.ipynb)
 ---
 
 ## 📌 Overview
@@ -25,7 +25,9 @@ CRISPR-Cas9 Goldmine is a streamlined, modular notebook that:
 
 Click the badge below to open the notebook in Google Colab:
 
-[![Open in Colab](https://colab.research.google.com/github/beni001/crispr-cas9-goldmine/blob/main/CRISPR_Cas9_Goldmine.ipynb)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](
+https://colab.research.google.com/github/beni001/crispr-cas9-goldmine/blob/main/CRISPR_Cas9_Goldmine.ipynb)
 
 ---
 
