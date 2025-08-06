@@ -1,0 +1,139 @@
+# Install necessary libraries
+!pip install pandas numpy fuzzywuzzy python-Levenshtein biopython
+
+# Import libraries
+import pandas as pd
+import numpy as np
+import os
+from google.colab import drive
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_content
+from fuzzywuzzy import fuzz
+
+# Mount Google Drive for data persistence
+drive.mount('/content/drive')
+
+# Define base path to store project data in your Drive
+base_path = '/content/drive/MyDrive/crispr-data-processing-toolkit'
+
+# Create project directories if they don't exist
+os.makedirs(os.path.join(base_path, 'data/raw'), exist_ok=True)
+os.makedirs(os.path.join(base_path, 'data/processed'), exist_ok=True)
+os.makedirs(os.path.join(base_path, 'models'), exist_ok=True)
+
+print("Setup complete. Your project directories have been created in Google Drive.")
+print("Please upload your raw data files to the following path:")
+print(f"{base_path}/data/raw")
+
+
+# --- Configuration for Standardized Columns and Data ---
+COLUMN_MAPPING = {
+    'dbGuide_dataset': {
+        'sgRNA_sequence': 'sgRNA',
+        'target_sequence': 'target_DNA',
+        'editing_efficiency': 'efficiency',
+        'gene_id': 'gene',
+        'cell_line': 'cell_type'
+    },
+    'CRISPRoffT_dataset': {
+        'sgRNA_sequence': 'sgRNA',
+        'target_sequence': 'target_DNA',
+        'editing_efficiency': 'efficiency',
+        'gene': 'gene',
+        'cell_type': 'cell_type'
+    }
+}
+
+SGRNA_LENGTH = 20
+TARGET_DNA_LENGTH = 23
+
+def load_and_standardize_data(file_path, dataset_name):
+    """Loads a dataset, standardizes column names, and adds a source column."""
+    if file_path.endswith('.csv'):
+        df = pd.read_csv(file_path)
+    elif file_path.endswith('.tsv') or file_path.endswith('.txt'):
+        df = pd.read_csv(file_path, sep='\t')
+    else:
+        raise ValueError("Unsupported file format.")
+
+    df.rename(columns=COLUMN_MAPPING[dataset_name], inplace=True)
+    df['source_dataset'] = dataset_name
+    return df
+
+def clean_and_validate_data(df):
+    """Performs comprehensive data cleaning and validation."""
+    df_clean = df.dropna(subset=['sgRNA', 'target_DNA', 'efficiency'])
+    df_clean['sgRNA'] = df_clean['sgRNA'].str.upper().str.strip()
+    df_clean['target_DNA'] = df_clean['target_DNA'].str.upper().str.strip()
+
+    df_clean = df_clean[df_clean['sgRNA'].str.len() == SGRNA_LENGTH]
+    df_clean = df_clean[df_clean['target_DNA'].str.len() == TARGET_DNA_LENGTH]
+
+    df_clean['efficiency'] = pd.to_numeric(df_clean['efficiency'], errors='coerce')
+    df_clean = df_clean.dropna(subset=['efficiency'])
+    df_clean = df_clean[(df_clean['efficiency'] >= 0) & (df_clean['efficiency'] <= 1)]
+
+    return df_clean
+
+
+def feature_engineer_sequences(df):
+    """Generates new features from the sgRNA and target DNA sequences."""
+    df['mismatches'] = df.apply(
+        lambda row: sum(1 for a, b in zip(row['sgRNA'], row['target_DNA']) if a != b), axis=1
+    )
+    
+    df['mismatch_pos'] = df.apply(
+        lambda row: ','.join([str(i) for i, (a, b) in enumerate(zip(row['sgRNA'], row['target_DNA'])) if a != b]),
+        axis=1
+    )
+    
+    # A simplified way to detect potential bulges (indels)
+    df['sgRNA_bulge'] = df.apply(
+        lambda row: 1 if len(row['sgRNA']) != len(row['target_DNA']) else 0, axis=1
+    )
+    
+    # Additional features
+    df['sgRNA_gc_content'] = df['sgRNA'].apply(lambda x: gc_content(x) if isinstance(x, str) else 0)
+    df['target_gc_content'] = df['target_DNA'].apply(lambda x: gc_content(x) if isinstance(x, str) else 0)
+
+    return df
+
+    # --- Step 1: Define file paths ---
+data_paths = {
+    'CRISPRoffT_dataset': os.path.join(base_path, 'data/raw/CRISPRoffT_dataset.tsv'),
+    'dbGuide_dataset': os.path.join(base_path, 'data/raw/dbGuide_dataset.csv')
+}
+
+# --- Step 2: Load and standardize datasets ---
+try:
+    df_crispr_offt = load_and_standardize_data(data_paths['CRISPRoffT_dataset'], 'CRISPRoffT_dataset')
+    df_dbguide = load_and_standardize_data(data_paths['dbGuide_dataset'], 'dbGuide_dataset')
+    
+    print("Successfully loaded and standardized datasets.")
+    print(f"CRISPRoffT shape: {df_crispr_offt.shape}")
+    print(f"dbGuide shape: {df_dbguide.shape}")
+
+except FileNotFoundError as e:
+    print(f"Error: {e}. Please ensure your data files are uploaded to the correct directory: {base_path}/data/raw")
+    # Exit gracefully if data is missing
+    exit()
+
+# --- Step 3: Combine datasets ---
+df_combined = pd.concat([df_crispr_offt, df_dbguide], ignore_index=True)
+print(f"\nCombined dataset shape: {df_combined.shape}")
+
+# --- Step 4: Clean and validate the combined dataset ---
+df_clean = clean_and_validate_data(df_combined.copy())
+print(f"Cleaned dataset shape after validation: {df_clean.shape}")
+
+# --- Step 5: Feature Engineering ---
+df_engineered = feature_engineer_sequences(df_clean.copy())
+print(f"Engineered dataset shape: {df_engineered.shape}")
+
+# --- Step 6: Final Check and Data Saving ---
+print("\nFinal cleaned and engineered dataset sample:")
+print(df_engineered.head())
+
+final_output_path = os.path.join(base_path, 'data/processed/goldmine_crispr_dataset.csv')
+df_engineered.to_csv(final_output_path, index=False)
+print(f"\nFinal 'goldmine' dataset saved to '{final_output_path}'")
